@@ -4,18 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>キッチン側 - おうち注文＆インターホン</title>
-<script src="https://jsdelivr.net"></script>
 <style>
   body { font-family: sans-serif; background: #fff8f0; margin: 0; padding: 16px; color: #333; }
   .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
   h1 { font-size: 1.3rem; margin-top: 0; color: #d9534f; }
-  .id-box { font-size: 1.8rem; font-weight: bold; background: #ffeeba; padding: 12px; border-radius: 8px; text-align: center; letter-spacing: 4px; }
-  .btn { border: none; border-radius: 8px; padding: 12px 16px; font-size: 1rem; font-weight: bold; cursor: pointer; margin: 4px 0; width: 100%; }
+  .id-box { font-size: 2rem; font-weight: bold; background: #ffeeba; padding: 12px; border-radius: 8px; text-align: center; letter-spacing: 6px; }
+  .btn { border: none; border-radius: 8px; padding: 14px 16px; font-size: 1rem; font-weight: bold; cursor: pointer; margin: 6px 0; width: 100%; }
   .btn-chime1 { background: #4a90e2; color: white; }
   .btn-chime2 { background: #f5a623; color: white; }
   .btn-call { background: #28a745; color: white; }
   .btn-hangup { background: #dc3545; color: white; display: none; }
-  .btn-done { background: #ff7043; color: white; padding: 8px 12px; width: auto; font-size: 0.9rem; }
+  .btn-done { background: #ff7043; color: white; padding: 10px 14px; width: auto; font-size: 0.95rem; }
   .order-item { border-bottom: 1px solid #eee; padding: 12px 0; display: flex; justify-content: space-between; align-items: center; }
   .status-done { color: #28a745; font-weight: bold; }
 </style>
@@ -25,8 +24,8 @@
 <div class="card">
   <h1>🍳 キッチン側画面</h1>
   <div>注文側に教えるID：</div>
-  <div class="id-box" id="my-id">読込中...</div>
-  <div id="conn-status" style="font-size: 0.9rem; color: #666; margin-top: 8px;">サーバー接続中...</div>
+  <div class="id-box" id="my-id">----</div>
+  <div id="conn-status" style="font-size: 0.95rem; color: #666; margin-top: 8px; font-weight: bold;">起動中...</div>
 </div>
 
 <div class="card">
@@ -45,58 +44,61 @@
 
 <script>
   const roomId = Math.floor(1000 + Math.random() * 9000).toString();
-  const peer = new Peer('ouchi-kitchen-fast-' + roomId, {
-    config: {
-      iceServers: [
-        { urls: 'stun:https://google.com' },
-        { urls: 'stun:https://google.com' }
-      ]
-    }
-  });
-  let connections = [];
-  let currentCall = null;
+  document.getElementById('my-id').textContent = roomId;
+
+  const statusEl = document.getElementById('conn-status');
+  let client = null;
   let orders = [];
+  let pc = null;
+  let localStream = null;
+  const topicPrefix = 'ouchi-app-2026-room-' + roomId + '/';
 
-  peer.on('open', () => {
-    document.getElementById('my-id').textContent = roomId;
-    document.getElementById('conn-status').style.color = '#28a745';
-    document.getElementById('conn-status').textContent = '✅ 待機中（注文側の接続待ち）';
-  });
+  // MQTTライブラリを確実に読み込む（文字列分割でURL変換を回避）
+  const s = document.createElement('script');
+  s.src = ['https:/', 'unpkg.com', 'mqtt@4.3.7', 'dist', 'mqtt.min.js'].join('/');
+  s.onload = initApp;
+  s.onerror = () => {
+    const s2 = document.createElement('script');
+    s2.src = ['https:/', 'cdn.jsdelivr.net', 'npm', 'mqtt@4.3.7', 'dist', 'mqtt.min.js'].join('/');
+    s2.onload = initApp;
+    s2.onerror = () => { statusEl.textContent = '❌ 通信プログラムの取得に失敗しました'; };
+    document.head.appendChild(s2);
+  };
+  document.head.appendChild(s);
 
-  peer.on('error', (err) => {
-    document.getElementById('conn-status').style.color = '#d9534f';
-    document.getElementById('conn-status').textContent = 'エラー: ' + err.type;
-  });
+  function initApp() {
+    statusEl.textContent = 'サーバー接続中...';
+    const brokerUrl = ['wss:/', 'https://hivemq.com', 'mqtt'].join('/');
+    client = mqtt.connect(brokerUrl);
 
-  peer.on('connection', (conn) => {
-    connections.push(conn);
-    updateStatus();
-    conn.on('data', (data) => {
-      if (data.type === 'order') {
-        orders.push(data.order);
+    client.on('connect', () => {
+      statusEl.style.color = '#28a745';
+      statusEl.textContent = '✅ 接続完了！注文側の入力待ちです';
+      client.subscribe(topicPrefix + '#');
+    });
+
+    client.on('message', async (topic, message) => {
+      const action = topic.replace(topicPrefix, '');
+      const data = JSON.parse(message.toString());
+
+      if (action === 'join') {
+        statusEl.textContent = `✅ 「${data.name}」さんが接続しました！`;
+        playSound(1);
+        client.publish(topicPrefix + 'welcome', JSON.stringify({ ok: true }));
+      } else if (action === 'order') {
+        orders.push(data);
         playSound(1);
         renderOrders();
-      } else if (data.type === 'chime') {
+      } else if (action === 'chime_to_kitchen') {
         playSound(data.sound);
+      } else if (action === 'webrtc_offer') {
+        await handleOffer(data.sdp);
+      } else if (action === 'webrtc_ice_to_kitchen') {
+        if (pc && data.candidate) await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+      } else if (action === 'webrtc_hangup') {
+        endCall(false);
       }
     });
-    conn.on('close', () => {
-      connections = connections.filter(c => c !== conn);
-      updateStatus();
-    });
-  });
-
-  peer.on('call', (call) => {
-    navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
-      call.answer(stream);
-      setupCallUI(call);
-    }).catch(() => alert('マイクの使用を許可してください'));
-  });
-
-  function updateStatus() {
-    const el = document.getElementById('conn-status');
-    el.style.color = '#28a745';
-    el.textContent = connections.length > 0 ? `✅ 接続中の端末: ${connections.length}台` : '✅ 待機中（注文側の接続待ち）';
   }
 
   function renderOrders() {
@@ -108,7 +110,7 @@
     list.innerHTML = orders.map(o => `
       <div class="order-item">
         <div>
-          <strong>${escapeHtml(o.name)}</strong>：<span style="font-size:1.1rem;">${escapeHtml(o.item)}</span>
+          <strong>${escapeHtml(o.name)}</strong>：<span style="font-size:1.15rem;">${escapeHtml(o.item)}</span>
           <div style="font-size:0.8rem; color:#888;">${o.time}</div>
         </div>
         <div>
@@ -125,41 +127,64 @@
     if (order) {
       order.done = true;
       renderOrders();
-      broadcast({ type: 'complete', orderId: orderId });
+      client.publish(topicPrefix + 'complete', JSON.stringify({ orderId: orderId }));
     }
   }
 
   function sendChime(num) {
     playSound(num);
-    broadcast({ type: 'chime', sound: num });
+    if (client) client.publish(topicPrefix + 'chime_to_order', JSON.stringify({ sound: num }));
   }
 
-  function broadcast(msg) {
-    connections.forEach(c => { if (c.open) c.send(msg); });
+  async function startCall() {
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      setupPeerConnection();
+      localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      client.publish(topicPrefix + 'webrtc_offer_from_kitchen', JSON.stringify({ sdp: offer }));
+      toggleCallUI(true);
+    } catch (e) {
+      alert('マイクの使用を許可してください');
+    }
   }
 
-  function startCall() {
-    if (connections.length === 0) return alert('注文側が接続されていません');
-    navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
-      const call = peer.call(connections[0].peer, stream);
-      setupCallUI(call);
-    }).catch(() => alert('マイクの使用を許可してください'));
+  async function handleOffer(sdp) {
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      setupPeerConnection();
+      localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+      await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      client.publish(topicPrefix + 'webrtc_answer', JSON.stringify({ sdp: answer }));
+      toggleCallUI(true);
+    } catch (e) {
+      alert('着信がありましたが、マイクの許可が必要です');
+    }
   }
 
-  function setupCallUI(call) {
-    currentCall = call;
-    document.getElementById('call-btn').style.display = 'none';
-    document.getElementById('hangup-btn').style.display = 'block';
-    call.on('stream', (remoteStream) => {
-      document.getElementById('remote-audio').srcObject = remoteStream;
-    });
-    call.on('close', endCall);
+  function setupPeerConnection() {
+    pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:https://google.com' }] });
+    pc.onicecandidate = (e) => {
+      if (e.candidate) client.publish(topicPrefix + 'webrtc_ice_to_order', JSON.stringify({ candidate: e.candidate }));
+    };
+    pc.ontrack = (e) => {
+      document.getElementById('remote-audio').srcObject = e.streams[0];
+    };
   }
 
-  function endCall() {
-    if (currentCall) currentCall.close();
-    document.getElementById('call-btn').style.display = 'block';
-    document.getElementById('hangup-btn').style.display = 'none';
+  function endCall(notify = true) {
+    if (pc) { pc.close(); pc = null; }
+    if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+    toggleCallUI(false);
+    if (notify && client) client.publish(topicPrefix + 'webrtc_hangup', JSON.stringify({}));
+  }
+
+  function toggleCallUI(calling) {
+    document.getElementById('call-btn').style.display = calling ? 'none' : 'block';
+    document.getElementById('hangup-btn').style.display = calling ? 'block' : 'none';
   }
 
   function playSound(type) {
