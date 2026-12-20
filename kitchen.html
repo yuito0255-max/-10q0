@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>キッチン側 - おうち注文＆インターホン</title>
-<script src="https://unpkg.com"></script>
 <style>
   body { font-family: sans-serif; background: #fff8f0; margin: 0; padding: 16px; color: #333; }
   .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
@@ -25,8 +24,8 @@
 <div class="card">
   <h1>🍳 キッチン側画面</h1>
   <div>注文側に教えるID：</div>
-  <div class="id-box" id="my-id">取得中...</div>
-  <div id="conn-status" style="font-size: 0.9rem; color: #666; margin-top: 8px;">サーバー接続中...</div>
+  <div class="id-box" id="my-id">読込中...</div>
+  <div id="conn-status" style="font-size: 0.9rem; color: #666; margin-top: 8px;">通信プログラム準備中...</div>
 </div>
 
 <div class="card">
@@ -44,56 +43,83 @@
 </div>
 
 <script>
-  const roomId = Math.floor(1000 + Math.random() * 9000).toString();
-  const peer = new Peer('ouchi-kitchen-v3-' + roomId, {
-    config: {
-      iceServers: [
-        { urls: 'stun:https://google.com' },
-        { urls: 'stun:https://google.com' }
-      ]
-    }
-  });
+  let peer = null;
   let connections = [];
   let currentCall = null;
   let orders = [];
+  const roomId = Math.floor(1000 + Math.random() * 9000).toString();
 
-  peer.on('open', () => {
-    document.getElementById('my-id').textContent = roomId;
-    document.getElementById('conn-status').textContent = '待機中（注文側の接続待ち）';
-  });
+  function loadScript(urls, index) {
+    if (index >= urls.length) {
+      document.getElementById('conn-status').textContent = '通信プログラムの読み込みに失敗しました';
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = urls[index];
+    s.onload = () => initPeer();
+    s.onerror = () => loadScript(urls, index + 1);
+    document.head.appendChild(s);
+  }
 
-  peer.on('error', (err) => {
-    document.getElementById('conn-status').textContent = 'エラー発生: ' + err.type;
-  });
+  const cdnList = [
+    'https://' + 'https://unpkg.com',
+    'https://' + 'cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
+    'https://' + 'https://cloudflare.com'
+  ];
+  loadScript(cdnList, 0);
 
-  peer.on('connection', (conn) => {
-    connections.push(conn);
-    updateStatus();
-    conn.on('data', (data) => {
-      if (data.type === 'order') {
-        orders.push(data.order);
-        playSound(1);
-        renderOrders();
-      } else if (data.type === 'chime') {
-        playSound(data.sound);
+  function initPeer() {
+    document.getElementById('conn-status').textContent = 'サーバー接続中...';
+    peer = new Peer('ouchi-kitchen-v4-' + roomId, {
+      config: {
+        iceServers: [
+          { urls: 'stun:' + 'https://google.com' },
+          { urls: 'stun:' + 'https://google.com' }
+        ]
       }
     });
-    conn.on('close', () => {
-      connections = connections.filter(c => c !== conn);
-      updateStatus();
-    });
-  });
 
-  peer.on('call', (call) => {
-    navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
-      call.answer(stream);
-      setupCallUI(call);
-    }).catch(() => alert('マイクの使用を許可してください'));
-  });
+    peer.on('open', () => {
+      document.getElementById('my-id').textContent = roomId;
+      document.getElementById('conn-status').style.color = '#28a745';
+      document.getElementById('conn-status').textContent = '✅ 待機中（注文側の接続待ち）';
+    });
+
+    peer.on('error', (err) => {
+      document.getElementById('conn-status').style.color = '#d9534f';
+      document.getElementById('conn-status').textContent = 'エラー: ' + err.type;
+    });
+
+    peer.on('connection', (conn) => {
+      connections.push(conn);
+      updateStatus();
+      conn.on('data', (data) => {
+        if (data.type === 'order') {
+          orders.push(data.order);
+          playSound(1);
+          renderOrders();
+        } else if (data.type === 'chime') {
+          playSound(data.sound);
+        }
+      });
+      conn.on('close', () => {
+        connections = connections.filter(c => c !== conn);
+        updateStatus();
+      });
+    });
+
+    peer.on('call', (call) => {
+      navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+        call.answer(stream);
+        setupCallUI(call);
+      }).catch(() => alert('マイクの使用を許可してください'));
+    });
+  }
 
   function updateStatus() {
-    document.getElementById('conn-status').textContent = 
-      connections.length > 0 ? `✅ 接続中の端末: ${connections.length}台` : '待機中（注文側の接続待ち）';
+    const el = document.getElementById('conn-status');
+    el.style.color = '#28a745';
+    el.textContent = connections.length > 0 ? `✅ 接続中の端末: ${connections.length}台` : '✅ 待機中（注文側の接続待ち）';
   }
 
   function renderOrders() {
