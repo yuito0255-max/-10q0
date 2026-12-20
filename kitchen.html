@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>キッチン側 - おうち注文＆インターホン</title>
-<script src="https://jsdelivr.net"></script>
+<script src="https://unpkg.com"></script>
 <style>
   body { font-family: sans-serif; background: #fff8f0; margin: 0; padding: 16px; color: #333; }
   .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
@@ -45,7 +45,14 @@
 
 <script>
   const roomId = Math.floor(1000 + Math.random() * 9000).toString();
-  const peer = new Peer('ouchi-kitchen-v2-' + roomId);
+  const peer = new Peer('ouchi-kitchen-v3-' + roomId, {
+    config: {
+      iceServers: [
+        { urls: 'stun:https://google.com' },
+        { urls: 'stun:https://google.com' }
+      ]
+    }
+  });
   let connections = [];
   let currentCall = null;
   let orders = [];
