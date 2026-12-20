@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>注文側 - おうち注文＆インターホン</title>
+<script src="https://jsdelivr.net"></script>
 <style>
   body { font-family: sans-serif; background: #f0f8ff; margin: 0; padding: 16px; color: #333; }
   .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
@@ -30,7 +31,7 @@
   <label>キッチンID（4桁）</label>
   <input type="number" id="kitchen-id" placeholder="例：1234">
   <button class="btn btn-connect" onclick="connectKitchen()">キッチンに接続する</button>
-  <div id="status-msg" style="margin-top: 10px; font-size: 0.9rem; color: #666; font-weight: bold;">通信プログラム準備中...</div>
+  <div id="status-msg" style="margin-top: 10px; font-size: 0.9rem; color: #666; font-weight: bold;">サーバー接続中...</div>
 </div>
 
 <div id="main-area" style="display:none;">
@@ -63,33 +64,15 @@
   let myName = '';
   let myOrders = [];
 
-  function loadScript(urls, index) {
-    if (index >= urls.length) {
-      statusMsg.style.color = '#d9534f';
-      statusMsg.textContent = '通信プログラムの読み込みに失敗しました。ネット接続を確認してください。';
-      return;
-    }
-    const s = document.createElement('script');
-    s.src = urls[index];
-    s.onload = () => initPeer();
-    s.onerror = () => loadScript(urls, index + 1);
-    document.head.appendChild(s);
-  }
-
-  const cdnList = [
-    'https://' + 'https://unpkg.com',
-    'https://' + 'cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
-    'https://' + 'https://cloudflare.com'
-  ];
-  loadScript(cdnList, 0);
-
-  function initPeer() {
-    statusMsg.textContent = 'サーバー接続中...';
+  if (typeof Peer === 'undefined') {
+    statusMsg.style.color = '#d9534f';
+    statusMsg.textContent = '読み込みに失敗しました。通信環境を確認して再読み込みしてください。';
+  } else {
     peer = new Peer({
       config: {
         iceServers: [
-          { urls: 'stun:' + 'https://google.com' },
-          { urls: 'stun:' + 'https://google.com' }
+          { urls: 'stun:https://google.com' },
+          { urls: 'stun:https://google.com' }
         ]
       }
     });
@@ -120,15 +103,15 @@
       statusMsg.textContent = '名前とキッチンID（4桁）の両方を入力してください';
       return;
     }
-    if (!peer) {
+    if (!peer || !peer.id) {
       statusMsg.style.color = '#d9534f';
-      statusMsg.textContent = 'まだ準備中です。数秒待ってから押してください。';
+      statusMsg.textContent = 'サーバー接続中です。1秒待ってからもう一度押してください。';
       return;
     }
 
     statusMsg.style.color = '#007bff';
     statusMsg.textContent = 'キッチンに接続中...';
-    conn = peer.connect('ouchi-kitchen-v4-' + kId, { reliable: true });
+    conn = peer.connect('ouchi-kitchen-fast-' + kId, { reliable: true });
     
     conn.on('open', () => {
       statusMsg.textContent = '';
