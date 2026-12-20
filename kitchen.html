@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>キッチン側 - おうち注文＆インターホン</title>
-<script src="https://unpkg.com"></script>
+<script src="https://jsdelivr.net"></script>
 <style>
   body { font-family: sans-serif; background: #fff8f0; margin: 0; padding: 16px; color: #333; }
   .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
   h1 { font-size: 1.3rem; margin-top: 0; color: #d9534f; }
-  .id-box { font-size: 1.5rem; font-weight: bold; background: #ffeeba; padding: 10px; border-radius: 8px; text-align: center; }
+  .id-box { font-size: 1.8rem; font-weight: bold; background: #ffeeba; padding: 12px; border-radius: 8px; text-align: center; letter-spacing: 4px; }
   .btn { border: none; border-radius: 8px; padding: 12px 16px; font-size: 1rem; font-weight: bold; cursor: pointer; margin: 4px 0; width: 100%; }
   .btn-chime1 { background: #4a90e2; color: white; }
   .btn-chime2 { background: #f5a623; color: white; }
@@ -25,8 +25,8 @@
 <div class="card">
   <h1>🍳 キッチン側画面</h1>
   <div>注文側に教えるID：</div>
-  <div class="id-box" id="my-id">接続中...</div>
-  <div id="conn-status" style="font-size: 0.85rem; color: #666; margin-top: 6px;">待機中（注文側の接続待ち）</div>
+  <div class="id-box" id="my-id">取得中...</div>
+  <div id="conn-status" style="font-size: 0.9rem; color: #666; margin-top: 8px;">サーバー接続中...</div>
 </div>
 
 <div class="card">
@@ -35,7 +35,7 @@
   <button class="btn btn-chime2" onclick="sendChime(2)">音2：ごはんできたよ！（メロディ）</button>
   <button class="btn btn-call" id="call-btn" onclick="startCall()">📞 注文側と通話する</button>
   <button class="btn btn-hangup" id="hangup-btn" onclick="endCall()">📴 通話を切る</button>
-  <audio id="remote-audio" autoplay></audio>
+  <audio id="remote-audio" autoplay playsinline></audio>
 </div>
 
 <div class="card">
@@ -45,13 +45,18 @@
 
 <script>
   const roomId = Math.floor(1000 + Math.random() * 9000).toString();
-  const peer = new Peer('home-kitchen-' + roomId);
+  const peer = new Peer('ouchi-kitchen-v2-' + roomId);
   let connections = [];
   let currentCall = null;
   let orders = [];
 
   peer.on('open', () => {
     document.getElementById('my-id').textContent = roomId;
+    document.getElementById('conn-status').textContent = '待機中（注文側の接続待ち）';
+  });
+
+  peer.on('error', (err) => {
+    document.getElementById('conn-status').textContent = 'エラー発生: ' + err.type;
   });
 
   peer.on('connection', (conn) => {
@@ -81,7 +86,7 @@
 
   function updateStatus() {
     document.getElementById('conn-status').textContent = 
-      connections.length > 0 ? `接続中の端末: ${connections.length}台` : '待機中（注文側の接続待ち）';
+      connections.length > 0 ? `✅ 接続中の端末: ${connections.length}台` : '待機中（注文側の接続待ち）';
   }
 
   function renderOrders() {
