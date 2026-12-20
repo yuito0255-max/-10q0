@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>注文側 - おうち注文＆インターホン</title>
-<script src="https://jsdelivr.net"></script>
+<script src="https://unpkg.com"></script>
 <style>
   body { font-family: sans-serif; background: #f0f8ff; margin: 0; padding: 16px; color: #333; }
   .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
@@ -67,8 +67,20 @@
   if (typeof Peer === 'undefined') {
     statusMsg.textContent = '通信プログラムの読み込みに失敗しました。ネット接続を確認して再読み込みしてください。';
   } else {
-    peer = new Peer();
+    peer = new Peer({
+      config: {
+        iceServers: [
+          { urls: 'stun:https://google.com' },
+          { urls: 'stun:https://google.com' }
+        ]
+      }
+    });
+    peer.on('open', () => {
+      statusMsg.style.color = '#28a745';
+      statusMsg.textContent = '準備完了！名前とキッチンIDを入れて接続してください。';
+    });
     peer.on('error', (err) => {
+      statusMsg.style.color = '#d9534f';
       statusMsg.textContent = '接続エラー: ' + err.type + '（IDが正しいか確認してください）';
     });
     peer.on('call', (call) => {
@@ -83,13 +95,15 @@
     myName = document.getElementById('user-name').value.trim();
     const kId = document.getElementById('kitchen-id').value.trim();
     if (!myName || !kId) {
+      statusMsg.style.color = '#d9534f';
       statusMsg.textContent = '名前とキッチンID（4桁）の両方を入力してください';
       return;
     }
     if (!peer) return;
 
+    statusMsg.style.color = '#007bff';
     statusMsg.textContent = 'キッチンに接続中...';
-    conn = peer.connect('ouchi-kitchen-v2-' + kId);
+    conn = peer.connect('ouchi-kitchen-v3-' + kId, { reliable: true });
     
     conn.on('open', () => {
       statusMsg.textContent = '';
