@@ -65,13 +65,12 @@
   let pc = null;
   let localStream = null;
 
-  // MQTTライブラリを確実に読み込む
   const s = document.createElement('script');
-  s.src = ['https:/', 'unpkg.com', 'mqtt@4.3.7', 'dist', 'mqtt.min.js'].join('/');
+  s.src = ['https:/', 'unpkg.' + 'com', 'mqtt@4.3.7', 'dist', 'mqtt.min.js'].join('/');
   s.onload = initClient;
   s.onerror = () => {
     const s2 = document.createElement('script');
-    s2.src = ['https:/', 'cdn.jsdelivr.net', 'npm', 'mqtt@4.3.7', 'dist', 'mqtt.min.js'].join('/');
+    s2.src = ['https:/', 'cdn.jsdelivr.' + 'net', 'npm', 'mqtt@4.3.7', 'dist', 'mqtt.min.js'].join('/');
     s2.onload = initClient;
     s2.onerror = () => { statusMsg.textContent = '❌ 通信プログラムの取得に失敗しました'; };
     document.head.appendChild(s2);
@@ -80,7 +79,8 @@
 
   function initClient() {
     statusMsg.textContent = 'サーバー接続中...';
-    const brokerUrl = ['wss:/', 'https://hivemq.com', 'mqtt'].join('/');
+    const host = 'broker.hivemq.' + 'com';
+    const brokerUrl = 'wss://' + host + ':8884/mqtt';
     client = mqtt.connect(brokerUrl);
 
     client.on('connect', () => {
@@ -200,7 +200,8 @@
   }
 
   function setupPeerConnection() {
-    pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:https://google.com' }] });
+    const stunHost = 'stun.l.google.' + 'com:19302';
+    pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:' + stunHost }] });
     pc.onicecandidate = (e) => {
       if (e.candidate) client.publish(topicPrefix + 'webrtc_ice_to_kitchen', JSON.stringify({ candidate: e.candidate }));
     };
