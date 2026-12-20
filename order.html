@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>注文側 - おうち注文＆インターホン</title>
-<script src="https://unpkg.com"></script>
+<script src="https://jsdelivr.net"></script>
 <style>
   body { font-family: sans-serif; background: #f0f8ff; margin: 0; padding: 16px; color: #333; }
   .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
@@ -31,6 +31,7 @@
   <label>キッチンID（4桁）</label>
   <input type="number" id="kitchen-id" placeholder="例：1234">
   <button class="btn btn-connect" onclick="connectKitchen()">キッチンに接続する</button>
+  <div id="status-msg" style="margin-top: 10px; font-size: 0.9rem; color: #d9534f; font-weight: bold;"></div>
 </div>
 
 <div id="main-area" style="display:none;">
@@ -46,7 +47,7 @@
     <button class="btn btn-chime2" onclick="sendChime(2)">音2：おなかすいた！（メロディ）</button>
     <button class="btn btn-call" id="call-btn" onclick="startCall()">📞 キッチンと通話する</button>
     <button class="btn btn-hangup" id="hangup-btn" onclick="endCall()">📴 通話を切る</button>
-    <audio id="remote-audio" autoplay></audio>
+    <audio id="remote-audio" autoplay playsinline></audio>
   </div>
 
   <div class="card">
@@ -56,30 +57,47 @@
 </div>
 
 <script>
-  const peer = new Peer();
+  const statusMsg = document.getElementById('status-msg');
+  let peer = null;
   let conn = null;
   let currentCall = null;
   let myName = '';
   let myOrders = [];
 
-  peer.on('call', (call) => {
-    navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
-      call.answer(stream);
-      setupCallUI(call);
-    }).catch(() => alert('マイクの使用を許可してください'));
-  });
+  if (typeof Peer === 'undefined') {
+    statusMsg.textContent = '通信プログラムの読み込みに失敗しました。ネット接続を確認して再読み込みしてください。';
+  } else {
+    peer = new Peer();
+    peer.on('error', (err) => {
+      statusMsg.textContent = '接続エラー: ' + err.type + '（IDが正しいか確認してください）';
+    });
+    peer.on('call', (call) => {
+      navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+        call.answer(stream);
+        setupCallUI(call);
+      }).catch(() => alert('マイクの使用を許可してください'));
+    });
+  }
 
   function connectKitchen() {
     myName = document.getElementById('user-name').value.trim();
     const kId = document.getElementById('kitchen-id').value.trim();
-    if (!myName || !kId) return alert('名前とキッチンIDを入力してください');
+    if (!myName || !kId) {
+      statusMsg.textContent = '名前とキッチンID（4桁）の両方を入力してください';
+      return;
+    }
+    if (!peer) return;
 
-    conn = peer.connect('home-kitchen-' + kId);
+    statusMsg.textContent = 'キッチンに接続中...';
+    conn = peer.connect('ouchi-kitchen-v2-' + kId);
+    
     conn.on('open', () => {
+      statusMsg.textContent = '';
       document.getElementById('login-card').style.display = 'none';
       document.getElementById('main-area').style.display = 'block';
       document.getElementById('display-name').textContent = myName;
     });
+    
     conn.on('data', (data) => {
       if (data.type === 'complete') {
         const target = myOrders.find(o => o.id === data.orderId);
@@ -92,7 +110,6 @@
         playSound(data.sound);
       }
     });
-    conn.on('error', () => alert('接続に失敗しました。IDを確認してください'));
   }
 
   function sendOrder() {
